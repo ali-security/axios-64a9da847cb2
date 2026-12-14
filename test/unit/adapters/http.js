@@ -249,6 +249,52 @@ describe('supports http with nodejs', function () {
     assert.strictEqual(names.filter((name) => name === 'host').length, 1);
   });
 
+  it('should allow request interceptors to encode Unicode header values before Node sends them', async function () {
+    server = await startHTTPServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          oprtName: req.headers.oprtname
+        })
+      );
+    });
+
+    const instance = axios.create({proxy: false});
+
+    instance.interceptors.request.use((config) => {
+      config.headers.oprtName = encodeURIComponent(config.headers.oprtName);
+      return config;
+    });
+
+    const {data} = await instance.get(`http://localhost:${server.address().port}/`, {
+      headers: {
+        oprtName: '请求用户'
+      }
+    });
+
+    assert.strictEqual(data.oprtName, encodeURIComponent('请求用户'));
+  });
+
+  it('should sanitize unencoded Unicode request headers before passing them to Node', async function () {
+    server = await startHTTPServer((req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          xTest: req.headers['x-test']
+        })
+      );
+    });
+
+    const {data} = await axios.get(`http://localhost:${server.address().port}/`, {
+      proxy: false,
+      headers: {
+        'x-test': '请求用户'
+      }
+    });
+
+    assert.strictEqual(data.xTest, '');
+  });
+
   it('should throw an error if the timeout property is not parsable as a number', function (done) {
 
     server = http.createServer(function (req, res) {
